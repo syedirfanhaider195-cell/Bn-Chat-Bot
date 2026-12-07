@@ -119,7 +119,7 @@ void showHistory(void);
 void sendGroupMessage(void);
 void sendPrivateMessage(void);
 void liveChat(void);
-int sendFECMessage(int destination, char kind, const char *message);
+void sendFECMessage(int destination, char kind, const char *message);
 void processFEC(const char *packetText);
 void processChatAck(const char *packetText);
 void monitorChat(void);
