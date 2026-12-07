@@ -10,7 +10,7 @@ Computer Networks group project: decentralized UDP group chat and distributed fi
 - Replica failover, repair and SHA-256 integrity verification
 - Versioned application-layer protocol
 
-## Build and run (after source import)
+## Build and run
 
 Open CMD in the source directory and run `build.bat`. Open four terminals and run `peerconnect.exe 1`, `peerconnect.exe 2`, `peerconnect.exe 3` and `peerconnect.exe 4`. Use unique IDs and permit UDP ports 5001–5032 on the private LAN. See `README.txt` and `PROTOCOL.txt` from the source distribution for detailed instructions.
 
@@ -20,4 +20,4 @@ See [CONTRIBUTIONS.md](CONTRIBUTIONS.md) for proposed responsibilities and group
 
 ## Validation
 
-Native Windows compilation, four-peer demonstration, measured performance graphs and the academic report remain to be verified or completed. Source import is pending.
+Native Windows compilation, four-peer demonstration, measured performance graphs and the academic report remain to be verified or completed. All 17 source distribution files are present.
