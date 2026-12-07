@@ -39,7 +39,10 @@ typedef struct ChatItem {
     unsigned int seq;
     char kind, message[FEC_MAX_MESSAGE+1];
     ULONGLONG lastSend;
+    unsigned int attempts;
 } ChatItem;
+
+#define CHAT_MAX_PENDING_PER_PEER 64
 static CRITICAL_SECTION chatLock;
 static ChatItem *head[MAX_PEERS+1], *tail[MAX_PEERS+1];
 static unsigned int sendSeq[MAX_PEERS+1], recvSeq[MAX_PEERS+1];
@@ -62,14 +65,23 @@ void chatPeerReset(int p, unsigned long long session) {
     memset(&incoming[p],0,sizeof(incoming[p]));
     LeaveCriticalSection(&chatLock);
 }
-void sendFECMessage(int destination, char kind, const char *message) {
+int sendFECMessage(int destination, char kind, const char *message) {
     int count=0;
-    size_t length=strlen(message);
-    if(!length || length>FEC_MAX_MESSAGE) return;
+    size_t length;
+    if(!message || (destination<0 || destination>MAX_PEERS) ||
+       (kind!='C' && kind!='P')) return 0;
+    length=strlen(message);
+    if(!length || length>FEC_MAX_MESSAGE) return 0;
     EnterCriticalSection(&chatLock);
     for(int p=1;p<=MAX_PEERS;p++) {
         ChatItem *q;
+        int pending=0;
         if(p==peerID || !peerStatus[p] || !peerSession[p] || (destination && p!=destination)) continue;
+        for(q=head[p];q;q=q->next) pending++;
+        if(pending>=CHAT_MAX_PENDING_PER_PEER) {
+            printf("[CHAT] Peer %d queue is full (%d pending messages); message not queued there.\n",p,CHAT_MAX_PENDING_PER_PEER);
+            continue;
+        }
         q=calloc(1,sizeof(*q));
         if(!q) { printf("[CHAT] Queue allocation failed for peer %d.\n",p); continue; }
         q->seq=++sendSeq[p]; q->kind=kind; memcpy(q->message,message,length+1);
@@ -78,6 +90,7 @@ void sendFECMessage(int destination, char kind, const char *message) {
     }
     LeaveCriticalSection(&chatLock);
     printf("[CHAT] Queued reliable delivery to %d active peer(s).\n",count);
+    return count;
 }
 static void emitChat(int p,ChatItem *q) {
     unsigned char shards[3][FEC_MAX_SHARD]={{0}};
@@ -103,7 +116,12 @@ void monitorChat(void) {
     EnterCriticalSection(&chatLock);
     for(int p=1;p<=MAX_PEERS;p++) if(head[p] && peerStatus[p]) {
         ChatItem *q=head[p];
-        if(!q->lastSend || now-q->lastSend>=500) { q->lastSend=now; emitChat(p,q); }
+        ULONGLONG retryDelay = q->attempts < 2 ? 500 : (q->attempts < 4 ? 1000 : 2000);
+        if(!q->lastSend || now-q->lastSend>=retryDelay) {
+            q->lastSend=now;
+            q->attempts++;
+            emitChat(p,q);
+        }
     }
     LeaveCriticalSection(&chatLock);
 }
@@ -135,9 +153,20 @@ void processFEC(const char *text) {
     if(seq<=recvSeq[sender]) { acknowledge(sender,seq,src); goto done; }
     if(seq!=recvSeq[sender]+1) goto done; /* sender will retry after earlier ACK */
     s=&incoming[sender];
-    if(s->blockTag!=seq) { memset(s,0,sizeof(*s)); s->blockTag=seq; s->totalLength=len; s->kind=kind; }
-    if(s->totalLength!=len || s->kind!=kind || !decodeHex(text+off,s->shards[shard],n)) goto done;
-    s->have[shard]=1;
+    if(s->blockTag!=seq) {
+        memset(s,0,sizeof(*s));
+        s->active=1; s->sender=sender; s->destination=destination;
+        s->blockTag=seq; s->totalLength=len; s->shardSize=n; s->kind=kind;
+    }
+    if(s->totalLength!=len || s->kind!=kind || s->shardSize!=n) goto done;
+    if(!decodeHex(text+off,decoded,n)) goto done;
+    if(s->have[shard]) {
+        if(memcmp(s->shards[shard],decoded,n)!=0) goto done;
+    } else {
+        memcpy(s->shards[shard],decoded,n);
+        s->have[shard]=1;
+    }
+    s->lastUpdate=GetTickCount64();
     if(s->have[0]+s->have[1]+s->have[2]<2) goto done;
     if(!s->have[0] || !s->have[1]) {
         int missing=!s->have[0]?0:1;
@@ -151,6 +180,7 @@ void processFEC(const char *text) {
     EnterCriticalSection(&consoleLock); printf("\n%s\n",history); LeaveCriticalSection(&consoleLock);
     saveHistory(history);
     acknowledge(sender,seq,src);
+    memset(s,0,sizeof(*s));
 done:
     LeaveCriticalSection(&chatLock);
 }
@@ -172,9 +202,12 @@ void sendGroupMessage(void) {
         printf("Message cannot be empty.\n");
         return;
     }
-    sendFECMessage(0, 'C', message);
+    if(sendFECMessage(0, 'C', message)==0) {
+        printf("[CHAT] No active peers available; group message was not queued.\n");
+        return;
+    }
     { char line[BUFFER_SIZE]; snprintf(line, sizeof(line), "You (group): %s", message); saveHistory(line); }
-    printf("[CHAT] Group message queued (FEC + ACK/retry).\n");
+    printf("[CHAT] Group message queued. Delivery is retried until acknowledged.\n");
 }
 
 // Read a peer ID and send a private message.
@@ -204,10 +237,13 @@ void sendPrivateMessage(void) {
         return;
     }
 
-    sendFECMessage(destination, 'P', message);
+    if(sendFECMessage(destination, 'P', message)==0) {
+        printf("[CHAT] Peer %d is not active or its queue is full; message was not queued.\n",destination);
+        return;
+    }
     snprintf(historyLine, sizeof(historyLine), "You -> Peer %d: %s", destination, message);
     saveHistory(historyLine);
-    printf("[CHAT] Private message queued for Peer %d (FEC + ACK/retry).\n", destination);
+    printf("[CHAT] Private message queued for Peer %d. Delivery is retried until acknowledged.\n", destination);
 }
 
 // Display saved chat messages.
