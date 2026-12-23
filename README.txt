@@ -29,7 +29,11 @@ on an ordinary LAN. AP isolation, firewalls, and NAT may block connectivity.
 1. Wait until all four peers see the other three using option 4.
 2. On each peer use option 14 twice to publish two distinct files >=2 MB.
    Enter full file paths without surrounding quotes. Each file may be up to
-   256 MiB. Publication requires at least four currently discovered peers.
+   256 MiB. This repository revision requires at least four currently
+   discovered peers before publication. The newer local project revision
+   allows single-peer publication by staging chunks locally until other
+   peers join; that revision must be uploaded before using this feature
+   from GitHub. Four peers are required for the classroom demonstration.
    The files should have distinct contents (SHA-256 is the catalog identity).
 3. Wait until [REPLICATED] appears for all files. Use options 17/18 to inspect
    local storage and per-chunk locations. After rebalancing stabilizes, each
@@ -91,6 +95,29 @@ SOURCE MODULES
   security.c/.h          SHA-256 using Windows BCrypt
   peerconnect.h         Shared definitions and binary protocol structures
   PROTOCOL.txt          Wire format and operation sequences for interoperation
+
+INDIVIDUAL CONTRIBUTIONS
+------------------------
+Syed Irfan Hussain (CMS ID: 534613)
+  Assigned responsibilities: networking, Winsock UDP communication,
+  peer discovery, membership management, main application and build setup.
+  Modules: main.c, peer.c, peer.h, udp.c, udp.h, build.bat.
+
+Shahzad Umar (CMS ID: 534611)
+  Assigned responsibilities: reliable group and private messaging,
+  sequence numbers, acknowledgements, retransmission, XOR FEC and
+  protocol documentation.
+  Modules: chat.c, chat.h, PROTOCOL.txt.
+
+Qazi Ehsan Ul Haq (CMS ID: 482861)
+  Assigned responsibilities: distributed file sharing, chunking,
+  replication, multi-source downloads, DHT and SHA-256 integrity checks.
+  Modules: file_sharing.c, file_sharing.h, dht.c, dht.h,
+  security.c, security.h.
+
+Collective responsibilities: integration, testing, project documentation
+and classroom demonstration. The above lists describe assigned module
+responsibilities, not exclusive authorship of every line of code.
 
 SCOPE
 -----
