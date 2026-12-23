@@ -106,3 +106,19 @@ DHT records are discovery hints, not authoritative proof that a peer still store
 - Two intended replica locations are calculated for each chunk in a normal multi-peer view. Actual availability depends on successful transfer and fresh inventory confirmation.
 - The source and protocol specify packet-loss recovery, multi-source requests, replica repair, and failover behavior. This document does not substitute for measured results: throughput, recovery time, and packet-loss test graphs must be produced from actual runs and reported separately.
 - A full live demonstration should include at least four peers, publication of files, a multi-source download, and termination of one holder during a download while the remaining replica serves the missing data.
+
+## 10. Changes in the final build
+
+Sections 1–9 describe `file_sharing.c` as imported in commit 2d0b7ca. The team's final working copy (CNFinalized) changes the storage behaviour as follows. This list compares `file_sharing.c` in both versions; it reports code differences, not test results.
+
+| Behaviour | Commit 2d0b7ca | Final build |
+|---|---|---|
+| Inventory freshness (`INVENTORY_FRESH`) | 5 seconds | 15 seconds |
+| Peers required to publish | At least four active peers | Any number; with one peer all chunks stay local and replication starts when peers join (`[LOCAL ONLY]`) |
+| Accepted file size | 2 MB to 256 MiB | Any nonempty file up to 256 MiB |
+| Folder sharing | Not supported | Folder archived with Windows `tar.exe` and published as `<folder>.zip`; the recipient extracts it manually |
+| After a peer departs | Storage placement continues | Storage placement pauses; option 33 resumes it on each surviving peer, a peer joining or a new publication also resumes it |
+| Replication status | `[REPLICATED]` / `[REPAIR]` console notices | Option 32 shows chunks with at least two active copies |
+| Download retries | `[RETRY / FAILOVER]` printed on the first retry | Retries are silent; option 21 shows progress |
+
+Unchanged: 16 KiB chunks, 1 KiB blocks with two 512-byte shards and XOR parity, two replicas per chunk from `(c + fileId) mod n`, 600 ms retry with source rotation, removal of excess replicas only after 8 seconds of stable membership with at least three peers, `.part`-then-rename chunk writes, and final SHA-256 verification.
